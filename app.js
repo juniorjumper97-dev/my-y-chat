@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getDatabase, ref, push, onChildAdded, set, onValue, get, query, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { getDatabase, ref, set, onValue, get, query, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
 const firebaseConfig = {
@@ -18,19 +18,147 @@ const db = getDatabase(app);
 const auth = getAuth(app);
 const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
 let localTracks = { videoTrack: null, audioTrack: null };
+let currentCallPartnerId = null;
+const ringtone = document.getElementById('ringtone');
 
-// --- Global Functions (Top Level) ---
-
+// --- Helper Functions ---
 function showToast(message, bgColor = "#333") {
     const toast = document.getElementById("toast");
-    if (!toast) return;
     toast.innerText = message;
     toast.style.backgroundColor = bgColor;
-    toast.className = "toast show";
-    setTimeout(() => { toast.className = toast.className.replace("show", ""); }, 3000);
+    toast.classList.add("show");
+    setTimeout(() => { toast.classList.remove("show"); }, 3000);
 }
 
+// --- Auth State Control ---
+onAuthStateChanged(auth, (u) => {
+    const authUI = document.getElementById('auth-container');
+    const dashUI = document.getElementById('dashboard-container');
+    if (u) {
+        authUI.style.display = "none";
+        dashUI.style.display = "flex";
+        loadFriends(u.uid);
+        listenForRequests(u.uid);
+        listenForIncomingCalls();
+    } else {
+        authUI.style.display = "flex";
+        dashUI.style.display = "none";
+    }
+});
+
+// --- Profile Logic ---
+window.editProfileName = function() {
+    document.getElementById('new-name-input').value = document.getElementById('display-name').innerText;
+    document.getElementById('edit-name-modal').style.display = 'flex';
+};
+
+window.closeEditNameModal = () => document.getElementById('edit-name-modal').style.display = 'none';
+
+document.getElementById('save-name-btn').onclick = async function() {
+    const newName = document.getElementById('new-name-input').value.trim();
+    const user = auth.currentUser;
+    if (newName && user) {
+        try {
+            await updateProfile(user, { displayName: newName });
+            await set(ref(db, 'users/' + user.uid), { username: newName, email: user.email });
+            await set(ref(db, `friends/${user.uid}/${user.uid}`), { username: newName });
+            
+            document.getElementById('display-name').innerText = newName;
+            document.getElementById('profile-avatar').innerText = newName[0].toUpperCase();
+            showToast("Profile Updated!", "#2ecc71");
+            closeEditNameModal();
+            loadFriends(user.uid);
+        } catch (e) { showToast("Update Failed", "#e74c3c"); }
+    }
+};
+
+document.getElementById('open-profile-btn').onclick = openProfile;
+document.getElementById('logout-btn-nav').onclick = openProfile;
+
+function openProfile() {
+    const user = auth.currentUser;
+    if (user) {
+        document.getElementById('display-name').innerText = user.displayName || "Engineer";
+        document.getElementById('display-email').innerText = user.email;
+        document.getElementById('profile-avatar').innerText = (user.displayName ? user.displayName[0].toUpperCase() : "E");
+        document.getElementById('profile-modal').style.display = 'flex';
+    }
+}
+
+document.getElementById('logout-confirm-btn').onclick = () => {
+    if(confirm("Logout from Y Chat?")) {
+        signOut(auth).then(() => document.getElementById('profile-modal').style.display = 'none');
+    }
+};
+
+// --- Friend Request & Search ---
+document.getElementById('search-btn').onclick = async () => {
+    const name = document.getElementById('search-input').value.trim();
+    if (!name) return;
+    const q = query(ref(db, 'users'), orderByChild('username'), equalTo(name));
+    const snap = await get(q);
+    if (snap.exists()) {
+        const targetUid = Object.keys(snap.val())[0];
+        if (targetUid === auth.currentUser.uid) return showToast("That's you!", "#f39c12");
+        await set(ref(db, `requests/${targetUid}/${auth.currentUser.uid}`), {
+            fromName: auth.currentUser.displayName || "Engineer",
+            status: "pending"
+        });
+        showToast("Request Sent!", "#2ecc71");
+    } else { showToast("Not found", "#e74c3c"); }
+};
+
+function listenForRequests(uid) {
+    onValue(ref(db, `requests/${uid}`), (snap) => {
+        const area = document.getElementById('request-area');
+        area.innerHTML = '';
+        let hasReq = false;
+        snap.forEach(child => {
+            const req = child.val();
+            if(req.status === "pending") {
+                hasReq = true;
+                const div = document.createElement('div');
+                div.className = 'chat-item';
+                div.innerHTML = `
+                    <div class="avatar-img" style="background:#00d2ff;">${req.fromName[0]}</div>
+                    <div class="user-info" style="flex:1;"><b>${req.fromName}</b><p>Sent a request</p></div>
+                    <button onclick="acceptFriend('${child.key}', '${req.fromName}')" style="background:#2ecc71; color:white; border:none; padding:8px; border-radius:5px;"><i class="fas fa-check"></i></button>
+                `;
+                area.appendChild(div);
+            }
+        });
+        area.style.display = hasReq ? "block" : "none";
+    });
+}
+
+window.acceptFriend = async (friendId, friendName) => {
+    const myUid = auth.currentUser.uid;
+    const myName = auth.currentUser.displayName || "Engineer";
+    await set(ref(db, `friends/${myUid}/${friendId}`), { username: friendName });
+    await set(ref(db, `friends/${friendId}/${myUid}`), { username: myName });
+    await set(ref(db, `requests/${myUid}/${friendId}`), null);
+    showToast("Now Friends!");
+};
+
+function loadFriends(uid) {
+    onValue(ref(db, `friends/${uid}`), (snap) => {
+        const list = document.getElementById('friend-list');
+        list.innerHTML = '';
+        snap.forEach(child => {
+            if(child.key === uid) return; // Skip self
+            const f = child.val();
+            const div = document.createElement('div');
+            div.className = 'chat-item';
+            div.innerHTML = `<div class="avatar-img">${f.username[0]}</div><div class="user-info"><b>${f.username}</b></div>`;
+            div.onclick = () => openChatRoom(child.key, f.username);
+            list.appendChild(div);
+        });
+    });
+}
+
+// --- Video Call Logic ---
 window.openChatRoom = (id, title) => {
+    currentCallPartnerId = id;
     document.getElementById('dashboard-container').style.display = "none";
     document.getElementById('chat-container').style.display = "flex";
     document.getElementById('chat-title').innerText = title;
@@ -41,102 +169,26 @@ window.backToDashboard = () => {
     document.getElementById('dashboard-container').style.display = "flex";
 };
 
-// --- Auth State ---
-
-onAuthStateChanged(auth, (u) => {
-    if (u) {
-        document.getElementById('auth-container').style.display = "none";
-        document.getElementById('dashboard-container').style.display = "flex";
-        loadFriends(u.uid);
-    } else {
-        document.getElementById('auth-container').style.display = "flex";
-        document.getElementById('dashboard-container').style.display = "none";
-    }
-});
-
-// --- Friend Logic ---
-
-function loadFriends(uid) {
-    onValue(ref(db, `friends/${uid}`), (snap) => {
-        const list = document.getElementById('friend-list');
-        list.innerHTML = '';
-        snap.forEach(child => {
-            const f = child.val();
-            const div = document.createElement('div');
-            div.className = 'chat-item';
-            div.innerHTML = `<div class="avatar-img">${f.username[0].toUpperCase()}</div><div class="user-info"><b>${f.username}</b></div>`;
-            div.onclick = () => openChatRoom(child.key, f.username);
-            list.appendChild(div);
-        });
-    });
-}
-
-// Search & Add Friend (Merged & Cleaned)
-document.getElementById('search-btn').onclick = async () => {
-    const name = document.getElementById('search-input').value.trim();
-    if (!name) return showToast("Please enter a name");
-
-    try {
-        const q = query(ref(db, 'users'), orderByChild('username'), equalTo(name));
-        const snap = await get(q);
-        
-        if (snap.exists()) {
-            const uid = Object.keys(snap.val())[0];
-            if (uid === auth.currentUser.uid) {
-                showToast("You cannot add yourself!", "#f39c12");
-                return;
-            }
-            await set(ref(db, `friends/${auth.currentUser.uid}/${uid}`), snap.val()[uid]);
-            showToast("Engineer Added Successfully!", "#2ecc71");
-            document.getElementById('search-input').value = ""; // clear input
-        } else {
-            showToast("User not found!", "#e74c3c"); 
-        }
-    } catch (err) {
-        console.error(err);
-        showToast("Error searching user", "#c0392b");
-    }
-};
-
-// --- Login/Logout/Signup ---
-
-document.getElementById('login-btn').onclick = () => {
-    const e = document.getElementById('email-input').value;
-    const p = document.getElementById('pass-input').value;
-    signInWithEmailAndPassword(auth, e, p).catch(err => showToast(err.message, "#e74c3c"));
-};
-
-document.getElementById('logout-btn').onclick = () => signOut(auth);
-
-document.getElementById('open-signup').onclick = () => document.getElementById('signup-modal').style.display = 'block';
-
-document.getElementById('signup-confirm-btn').onclick = () => {
-    const e = document.getElementById('signup-email').value, 
-          p = document.getElementById('signup-pass').value, 
-          u = document.getElementById('signup-username').value;
-    
-    createUserWithEmailAndPassword(auth, e, p).then(r => {
-        updateProfile(r.user, { displayName: u });
-        set(ref(db, 'users/' + r.user.uid), { username: u, email: e });
-        document.getElementById('signup-modal').style.display = 'none';
-        showToast("Account Created!", "#2ecc71");
-    }).catch(err => showToast(err.message, "#e74c3c"));
-};
-
-// --- Video Call Logic ---
-
 document.getElementById('call-btn').onclick = async () => {
+    if (!currentCallPartnerId) return showToast("Select contact");
+    const channel = [auth.currentUser.uid, currentCallPartnerId].sort().join('_');
+    set(ref(db, `calls/${currentCallPartnerId}`), { callerName: auth.currentUser.displayName, channelName: channel, status: "ringing" });
+    await joinAgora(channel);
+};
+
+async function joinAgora(channel) {
     document.getElementById('video-grid').style.display = "grid";
-    await client.join(AGORA_APP_ID, "main-room", null);
+    await client.join(AGORA_APP_ID, channel, null);
     localTracks.audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
     localTracks.videoTrack = await AgoraRTC.createCameraVideoTrack();
     localTracks.videoTrack.play("local-player");
     await client.publish([localTracks.audioTrack, localTracks.videoTrack]);
-};
+}
 
 document.getElementById('leave-btn').onclick = async () => {
     for(let t in localTracks) if(localTracks[t]) { localTracks[t].stop(); localTracks[t].close(); }
     await client.leave();
+    if(currentCallPartnerId) set(ref(db, `calls/${currentCallPartnerId}`), null);
     document.getElementById('video-grid').style.display = "none";
 };
 
@@ -145,143 +197,43 @@ client.on("user-published", async (u, m) => {
     if(m === "video") u.videoTrack.play("remote-playerlist");
 });
 
-const ringtone = document.getElementById('ringtone');
-
-// ၁။ ဖုန်းလာနေတာကို စောင့်ကြည့်တဲ့ Function (Top Level မှာ ထားပါ)
 function listenForIncomingCalls() {
-    const callRef = ref(db, `calls/${auth.currentUser.uid}`);
-    onValue(callRef, (snap) => {
+    onValue(ref(db, `calls/${auth.currentUser.uid}`), (snap) => {
         const data = snap.val();
         if (data && data.status === "ringing") {
-            // ဖုန်းမြည်လာပြီ!
-            document.getElementById('incoming-call-modal').style.display = "block";
+            document.getElementById('incoming-call-modal').style.display = "flex";
             document.getElementById('caller-name').innerText = data.callerName;
-            ringtone.play().catch(e => console.log("Interaction needed for audio"));
-            
-            // Accept လုပ်တဲ့အခါ
+            ringtone.play().catch(() => {});
             document.getElementById('accept-btn').onclick = () => {
-                stopRingtone();
-                joinUniqueChannel(data.channelName);
-                set(ref(db, `calls/${auth.currentUser.uid}`), { status: "connected" });
+                ringtone.pause();
+                joinAgora(data.channelName);
                 document.getElementById('incoming-call-modal').style.display = "none";
             };
-
-            // Decline လုပ်တဲ့အခါ
             document.getElementById('decline-btn').onclick = () => {
-                stopRingtone();
+                ringtone.pause();
                 set(ref(db, `calls/${auth.currentUser.uid}`), null);
                 document.getElementById('incoming-call-modal').style.display = "none";
             };
-        } else if (!data) {
-            // တစ်ဖက်လူက ဖုန်းပြန်ချလိုက်ရင် Modal ပိတ်မယ်
+        } else {
             document.getElementById('incoming-call-modal').style.display = "none";
-            stopRingtone();
+            ringtone.pause();
         }
     });
 }
 
-function stopRingtone() {
-    ringtone.pause();
-    ringtone.currentTime = 0;
-}
-
-// ၂။ Agora ကို Join တဲ့ Function (Reuse လုပ်ဖို့ သီးသန့်ထုတ်ထားတာပါ)
-async function joinUniqueChannel(channelName) {
-    document.getElementById('video-grid').style.display = "grid";
-    try {
-        await client.join(AGORA_APP_ID, channelName, null);
-        if (!localTracks.audioTrack) {
-            localTracks.audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
-            localTracks.videoTrack = await AgoraRTC.createCameraVideoTrack();
-        }
-        localTracks.videoTrack.play("local-player");
-        await client.publish([localTracks.audioTrack, localTracks.videoTrack]);
-    } catch (err) {
-        showToast("Call Connection Error", "#e74c3c");
-    }
-}
-
-// ၃။ Auth State ပြောင်းတဲ့အခါ Listen စလုပ်မယ်
-onAuthStateChanged(auth, (u) => {
-    if (u) {
-        document.getElementById('auth-container').style.display = "none";
-        document.getElementById('dashboard-container').style.display = "flex";
-        loadFriends(u.uid);
-        listenForIncomingCalls(); // ဒီမှာ စပြီး နားထောင်မယ်
-    } else {
-        document.getElementById('auth-container').style.display = "flex";
-        document.getElementById('dashboard-container').style.display = "none";
-    }
-});
-
-// ၁။ Unique Room Name ထုတ်ပေးမယ့် Function (Top Level မှာ ထားပါ)
-function getUniqueChannelName(uid1, uid2) {
-    return [uid1, uid2].sort().join('_');
-}
-
-let currentCallPartnerId = null; // လက်ရှိ ဖုန်းပြောနေတဲ့သူရဲ့ ID ကို သိမ်းဖို့
-
-// ၂။ Chat Room ဖွင့်တဲ့အခါ Partner ID ကို မှတ်ထားမယ်
-window.openChatRoom = (partnerId, title) => {
-    currentCallPartnerId = partnerId; // ဒီမှာ ID ကို သိမ်းလိုက်ပြီ
-    document.getElementById('dashboard-container').style.display = "none";
-    document.getElementById('chat-container').style.display = "flex";
-    document.getElementById('chat-title').innerText = title;
-    // အရင်က chat message တွေ load လုပ်တဲ့ logic ဒီမှာ ဆက်ရေးနိုင်ပါတယ်
+// --- Auth Actions ---
+document.getElementById('login-btn').onclick = () => {
+    const e = document.getElementById('email-input').value, p = document.getElementById('pass-input').value;
+    signInWithEmailAndPassword(auth, e, p).catch(() => showToast("Login Failed", "#e74c3c"));
 };
 
-// ၃။ Video Call ခလုတ်နှိပ်တဲ့အခါ Unique Channel နဲ့ Join မယ်
-document.getElementById('call-btn').onclick = async () => {
-    if (!currentCallPartnerId) return showToast("No partner selected!");
+document.getElementById('open-signup').onclick = () => document.getElementById('signup-modal').style.display = 'flex';
 
-    // Unique ID ထုတ်မယ် (ဥပမာ: userA_userB)
-    const uniqueChannel = getUniqueChannelName(auth.currentUser.uid, currentCallPartnerId);
-    
-    document.getElementById('video-grid').style.display = "grid";
-    
-    try {
-        // Agora ကို Unique Channel နဲ့ Join မယ်
-        await client.join(AGORA_APP_ID, uniqueChannel, null);
-        
-        if (!localTracks.audioTrack) {
-            localTracks.audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
-            localTracks.videoTrack = await AgoraRTC.createCameraVideoTrack();
-        }
-        
-        localTracks.videoTrack.play("local-player");
-        await client.publish([localTracks.audioTrack, localTracks.videoTrack]);
-        
-        showToast("Calling in Private Room...", "#2ecc71");
-        
-        // Firebase မှာ Call Notification ပို့တဲ့ Logic (Optional - တစ်ဖက်လူ သိအောင်)
-        set(ref(db, `calls/${currentCallPartnerId}`), {
-            callerName: auth.currentUser.displayName || "Engineer",
-            channelName: uniqueChannel,
-            status: "ringing"
-        });
-
-    } catch (err) {
-        console.error(err);
-        showToast("Call failed to start", "#e74c3c");
-    }
-};
-
-// ၄။ ဖုန်းချတဲ့အခါ Firebase က data ကိုပါ ဖျက်ပေးမယ်
-document.getElementById('leave-btn').onclick = async () => {
-    for(let t in localTracks) {
-        if(localTracks[t]) {
-            localTracks[t].stop();
-            localTracks[t].close();
-            localTracks[t] = null;
-        }
-    }
-    await client.leave();
-    
-    // Call Status ကို ပိတ်လိုက်မယ်
-    if (currentCallPartnerId) {
-        set(ref(db, `calls/${currentCallPartnerId}`), null);
-    }
-    
-    document.getElementById('video-grid').style.display = "none";
-    showToast("Call Ended", "#333");
+document.getElementById('signup-confirm-btn').onclick = () => {
+    const e = document.getElementById('signup-email').value, p = document.getElementById('signup-pass').value, u = document.getElementById('signup-username').value;
+    createUserWithEmailAndPassword(auth, e, p).then(async r => {
+        await updateProfile(r.user, { displayName: u });
+        await set(ref(db, 'users/' + r.user.uid), { username: u, email: e });
+        document.getElementById('signup-modal').style.display = 'none';
+    }).catch(err => showToast(err.message, "#e74c3c"));
 };
