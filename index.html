@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Y Chat</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="style.css">
@@ -21,15 +21,15 @@
                     <div class="input-field"><i class="fas fa-lock"></i><input type="password" id="pass-input" placeholder="Password"></div>
                 </div>
                 <button id="login-btn" class="modern-login-btn">Login <i class="fas fa-arrow-right"></i></button>
-                <p class="auth-footer" style="margin-top:15px; font-size:14px;">No account? <span id="open-signup" style="color:#007bff; cursor:pointer; font-weight:bold;">Signup</span></p>
+                <p class="auth-footer">No account? <span id="open-signup" style="cursor:pointer; color:#00d2ff;">Signup</span></p>
             </div>
         </div>
 
         <div id="dashboard-container" class="screen" style="display:none;">
             <header class="app-header-modern">
-                <div class="header-top" style="background-color: #50ef00d5; border-radius: 12px; padding: 5px;">
-                    <h1 style="color: #9308f0; border: 2px solid rgb(4, 209, 255);border-radius: 30px ; padding: 7px;" >Y Chat</h1>
-                    <div class="profile-icon"><i class="fas fa-user-circle"></i></div>
+                <div class="header-top">
+                    <h1>Y Chat</h1>
+                    <div class="profile-icon" id="open-profile-btn"><i class="fas fa-user-circle"></i></div>
                 </div>
                 <div class="search-container">
                     <i class="fas fa-search search-icon"></i>
@@ -41,21 +41,25 @@
                     <button class="tab-btn" onclick="openChatRoom('main-room', 'Public Room')">Public</button>
                 </div>
             </header>
+
+            <div id="request-area" class="chat-list" style="flex: none; background: #f0f7ff; border-bottom: 2px solid #e1e8f0; display: none;"></div>
+
             <main id="friend-list" class="chat-list"></main>
+
             <nav class="bottom-nav">
                 <a href="#" class="nav-item active"><i class="fas fa-comment-alt"></i><span>Chats</span></a>
                 <a href="#" class="nav-item" onclick="openChatRoom('main-room', 'Video Call')"><i class="fas fa-video"></i><span>VC Call</span></a>
-                <a href="#" id="logout-btn" class="nav-item"><i class="fas fa-sign-out-alt"></i><span>Logout</span></a>
+                <a href="#" id="logout-btn-nav" class="nav-item"><i class="fas fa-user-cog"></i><span>Account</span></a>
             </nav>
         </div>
 
         <div id="chat-container" class="screen" style="display:none;">
-            <header class="app-header-modern" style="padding:15px; flex-direction:row; display:flex; align-items:center; gap:15px;">
-                <button onclick="backToDashboard()" style="border:none; background:none; font-size:20px; color:#007bff;"><i class="fas fa-arrow-left"></i></button>
-                <h2 id="chat-title" style="font-size:18px; flex:1;">Chat</h2>
-                <button id="call-btn" style="border:none; background:none; font-size:22px; color:#2ecc71;"><i class="fas fa-video"></i></button>
+            <header class="chat-header">
+                <button onclick="backToDashboard()" class="back-btn"><i class="fas fa-arrow-left"></i></button>
+                <h2 id="chat-title">Chat</h2>
+                <button id="call-btn" class="video-call-btn"><i class="fas fa-video"></i></button>
             </header>
-            <main id="chat-box" class="chat-list" style="padding:15px; background:#f0f2f5; display:flex; flex-direction:column; gap:10px;"></main>
+            <main id="chat-box" class="chat-list chat-messages-area"></main>
             
             <div id="video-grid" class="video-overlay" style="display:none;">
                 <div id="local-player" class="player"></div>
@@ -63,40 +67,72 @@
                 <button id="leave-btn" class="hangup-btn"><i class="fas fa-phone-slash"></i></button>
             </div>
 
-            <footer style="padding:15px; display:flex; gap:10px; background:white;">
-                <input type="text" id="msg-input" placeholder="Type..." style="flex:1; padding:12px; border-radius:20px; border:1px solid #ddd; outline:none;">
-                <button id="send-btn" style="border:none; background:#007bff; color:white; width:45px; height:45px; border-radius:50%;"><i class="fas fa-paper-plane"></i></button>
+            <footer class="chat-footer">
+                <input type="text" id="msg-input" placeholder="Type a message...">
+                <button id="send-btn"><i class="fas fa-paper-plane"></i></button>
             </footer>
         </div>
     </div>
 
-    <div id="signup-modal" class="modal" style="display:none; position:fixed; z-index:2000; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6);">
-        <div class="auth-glass-card" style="margin:20% auto; max-width:350px;">
-            <h3>Join MyChat</h3>
-            <input type="text" id="signup-username" placeholder="Full Name" style="width:100%; padding:12px; margin:10px 0; border-radius:10px; border:1px solid #ddd;">
-            <input type="email" id="signup-email" placeholder="Email" style="width:100%; padding:12px; margin:10px 0; border-radius:10px; border:1px solid #ddd;">
-            <input type="password" id="signup-pass" placeholder="Password" style="width:100%; padding:12px; margin:10px 0; border-radius:10px; border:1px solid #ddd;">
+    <div id="signup-modal" class="modal-bg" style="display:none;">
+        <div class="auth-glass-card modal-content">
+            <h3>Join Y Chat</h3>
+            <input type="text" id="signup-username" placeholder="Full Name" class="modal-input">
+            <input type="email" id="signup-email" placeholder="Email" class="modal-input">
+            <input type="password" id="signup-pass" placeholder="Password" class="modal-input">
             <button id="signup-confirm-btn" class="modern-login-btn">Register</button>
-            <button onclick="document.getElementById('signup-modal').style.display='none'" style="margin-top:10px; background:none; border:none; color:#777;">Cancel</button>
+            <button onclick="document.getElementById('signup-modal').style.display='none'" class="cancel-btn">Cancel</button>
+        </div>
+    </div>
+
+    <div id="profile-modal" class="modal-bg" style="display:none;">
+        <div class="auth-glass-card modal-content profile-panel">
+            <button onclick="document.getElementById('profile-modal').style.display='none'" class="close-modal-btn"><i class="fas fa-times"></i></button>
+            <div class="profile-header">
+                <div id="profile-avatar" class="avatar-large">E</div>
+                <h2 id="display-name">Engineer</h2>
+                <p id="display-email">email@example.com</p>
+            </div>
+            <div class="profile-actions">
+                <div class="action-item" onclick="editProfileName()">
+                    <i class="fas fa-user-edit"></i> <span>Edit Name</span>
+                </div>
+                <div id="logout-confirm-btn" class="action-item logout-text">
+                    <i class="fas fa-sign-out-alt"></i> <span>Log Out</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="edit-name-modal" class="modal-bg" style="display:none;">
+        <div class="auth-glass-card modal-content">
+            <h3>Change Username</h3>
+            <div class="input-field" style="margin-top:15px;">
+                <i class="fas fa-signature"></i>
+                <input type="text" id="new-name-input" placeholder="New Name...">
+            </div>
+            <div class="modal-buttons" style="margin-top:20px; display:flex; gap:10px;">
+                <button id="save-name-btn" class="modern-login-btn">Save</button>
+                <button onclick="closeEditNameModal()" class="cancel-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="incoming-call-modal" class="modal-bg" style="display:none;">
+        <div class="auth-glass-card modal-content ringing-card">
+            <div class="logo-circle ringing-icon"><i class="fas fa-phone-alt"></i></div>
+            <h3 id="caller-name">Caller Name</h3>
+            <p>Incoming Video Call</p>
+            <div class="call-actions">
+                <button id="accept-btn" class="call-btn accept"><i class="fas fa-check"></i></button>
+                <button id="decline-btn" class="call-btn decline"><i class="fas fa-times"></i></button>
+            </div>
         </div>
     </div>
 
     <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.11.0.js"></script>
     <script type="module" src="app.js"></script>
-    <div id="toast" class="toast">User not found!</div>
-
-    <div id="incoming-call-modal" class="modal" style="display:none;">
-    <div class="auth-glass-card" style="margin:30% auto; max-width:300px;">
-        <div class="logo-circle" style="background:#2ecc71;"><i class="fas fa-phone-alt"></i></div>
-        <h3 id="caller-name">Engineer Calling...</h3>
-        <p>Incoming Video Call</p>
-        <div style="display:flex; gap:20px; justify-content:center; margin-top:20px;">
-            <button id="accept-btn" class="modern-login-btn" style="background:#2ecc71; width:60px; height:60px; border-radius:50%;"><i class="fas fa-check"></i></button>
-            <button id="decline-btn" class="modern-login-btn" style="background:#ff4757; width:60px; height:60px; border-radius:50%;"><i class="fas fa-times"></i></button>
-        </div>
-    </div>
-</div>
-
-<audio id="ringtone" loop src="https://www.soundjay.com/phone/phone-calling-1.mp3"></audio>
+    <div id="toast" class="toast">Message</div>
+    <audio id="ringtone" loop src="https://www.soundjay.com/phone/phone-calling-1.mp3"></audio>
 </body>
 </html>
