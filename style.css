@@ -1,0 +1,84 @@
+/* --- Global & Layout --- */
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Roboto, sans-serif; }
+body { background: #f0f2f5; display: flex; justify-content: center; height: 100vh; overflow: hidden; }
+.app-container { width: 100%; max-width: 450px; background: white; position: relative; height: 100%; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+.screen { height: 100%; display: flex; flex-direction: column; animation: fadeIn 0.3s ease-in-out; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* --- Auth Background & Glassmorphism --- */
+.auth-bg { background: linear-gradient(135deg, #007bff 0%, #00d2ff 100%); align-items: center; justify-content: center; padding: 25px; }
+.auth-glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border-radius: 30px; padding: 40px 30px; width: 100%; text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.2); }
+.logo-circle { width: 65px; height: 65px; background: #007bff; color: white; border-radius: 18px; display: flex; align-items: center; justify-content: center; font-size: 32px; margin: 0 auto 15px; }
+.brand-name { font-size: 32px; font-weight: 800; color: #333; }
+.brand-tagline { font-size: 13px; color: #777; margin-bottom: 25px; }
+
+/* --- Inputs & Modern Buttons --- */
+.input-field { background: #f1f3f6; border-radius: 12px; display: flex; align-items: center; padding: 0 15px; margin-bottom: 12px; transition: 0.3s; }
+.input-field:focus-within { background: #fff; box-shadow: 0 0 0 2px #007bff; }
+.input-field input { border: none; background: transparent; padding: 14px; width: 100%; outline: none; font-size: 15px; }
+.modern-login-btn { width: 100%; padding: 15px; background: #007bff; color: white; border: none; border-radius: 12px; font-weight: 600; cursor: pointer; display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
+
+/* --- Dashboard Header & Tabs --- */
+.app-header-modern { padding: 20px 15px 5px; border-bottom: 1px solid #eee; background: white; }
+.header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+.header-top h1 { font-size: 24px; font-weight: 700; color: #1c1e21; }
+.profile-icon { font-size: 28px; color: #007bff; }
+.search-container { background: #f0f2f5; border-radius: 20px; padding: 8px 15px; display: flex; align-items: center; margin-bottom: 15px; }
+.search-input { border: none; background: transparent; outline: none; flex: 1; padding-left: 10px; font-size: 14px; }
+.add-friend-btn { border: none; background: none; color: #007bff; cursor: pointer; font-size: 18px; }
+.tab-container { display: flex; gap: 20px; }
+.tab-btn { border: none; background: none; font-weight: 600; color: #65676b; cursor: pointer; padding-bottom: 8px; position: relative; }
+.tab-btn.active { color: #007bff; }
+.tab-btn.active::after { content: ''; position: absolute; bottom: 0; left: 0; width: 100%; height: 3px; background: #007bff; border-radius: 10px; }
+
+/* --- Chat List & Items --- */
+.chat-list { flex: 1; overflow-y: auto; background: white; }
+.chat-item { display: flex; padding: 15px; align-items: center; border-bottom: 1px solid #f9f9f9; cursor: pointer; transition: 0.2s; }
+.chat-item:hover { background: #f7f8fa; }
+.avatar-img { width: 50px; height: 50px; border-radius: 50%; background: #007bff; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: bold; margin-right: 15px; font-size: 18px; }
+.user-info b { display: block; color: #050505; margin-bottom: 2px; }
+
+/* --- Bottom Navigation --- */
+.bottom-nav { height: 70px; border-top: 1px solid #eee; display: flex; justify-content: space-around; align-items: center; background: white; }
+.nav-item { text-decoration: none; color: #65676b; display: flex; flex-direction: column; align-items: center; font-size: 11px; gap: 4px; transition: 0.2s; }
+.nav-item.active { color: #007bff; }
+.nav-item i { font-size: 20px; }
+
+/* --- Video Overlay & Controls --- */
+.video-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 1000; display: grid; grid-template-rows: 1fr 1fr; }
+.player { width: 100%; height: 100%; }
+.hangup-btn { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); width: 65px; height: 65px; background: #ff4757; color: white; border-radius: 50%; border: none; font-size: 24px; box-shadow: 0 5px 15px rgba(255,71,87,0.4); cursor: pointer; }
+
+/* --- Modern Toast Notification --- */
+.toast {
+    visibility: hidden;
+    min-width: 250px;
+    background-color: #333;
+    color: #fff;
+    text-align: center;
+    border-radius: 12px;
+    padding: 16px;
+    position: fixed;
+    z-index: 3000;
+    left: 50%;
+    bottom: 100px;
+    transform: translateX(-50%);
+    font-size: 14px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+}
+
+.toast.show {
+    visibility: visible;
+    animation: fadein 0.5s, fadeout 0.5s 2.5s;
+}
+
+@keyframes fadein {
+    from { bottom: 0; opacity: 0; }
+    to { bottom: 100px; opacity: 1; }
+}
+
+@keyframes fadeout {
+    from { bottom: 100px; opacity: 1; }
+    to { bottom: 0; opacity: 0; }
+}
+
